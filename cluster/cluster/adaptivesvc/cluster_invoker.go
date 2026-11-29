@@ -108,15 +108,15 @@ func (ivk *adaptiveServiceClusterInvoker) Invoke(ctx context.Context, invocation
 			constant.AdaptiveServiceRemainingKey, constant.AdaptiveServiceRemainingKey, remainingIface)
 		return res
 	}
-	remaining, err := strconv.Atoi(remainingStr)
+	remaining, err := strconv.ParseUint(remainingStr, 10, 64)
 	if err != nil {
-		logger.Warnf("[Cluster][AdaptiveSvc] parse remaining failed, remaining=%s err=%v, expected int", remainingStr, err)
+		logger.Warnf("[Cluster][AdaptiveSvc] parse remaining failed, remaining=%s err=%v, expected uint64", remainingStr, err)
 		return res
 	}
 	logger.Debugf("[Cluster][AdaptiveSvc] received server status, %s=%s",
 		constant.AdaptiveServiceRemainingKey, remainingStr)
 	err = metrics.LocalMetrics.SetMethodMetrics(invoker.GetURL(),
-		methodName, metrics.HillClimbing, uint64(remaining))
+		methodName, metrics.HillClimbing, remaining)
 	if err != nil {
 		logger.Warnf("[Cluster][AdaptiveSvc] update metrics failed, err=%v", err)
 		return &result.RPCResult{Err: err}

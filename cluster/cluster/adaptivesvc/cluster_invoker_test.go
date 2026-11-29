@@ -198,16 +198,19 @@ func TestAdaptiveServiceClusterInvoker_MetricsUpdate(t *testing.T) {
 		assert.Zero(t, recorder.setCalls)
 	})
 
-	t.Run("invalid remaining skips metrics", func(t *testing.T) {
-		recorder := &recordingMetrics{}
-		rpcResult := &result.RPCResult{Rest: "ok"}
-		rpcResult.AddAttachment(constant.AdaptiveServiceRemainingKey, "invalid")
+	for _, remaining := range []string{"invalid", "-1", "18446744073709551616"} {
+		t.Run("invalid remaining/"+remaining, func(t *testing.T) {
+			recorder := &recordingMetrics{value: uint64(10)}
+			rpcResult := &result.RPCResult{Rest: "ok"}
+			rpcResult.AddAttachment(constant.AdaptiveServiceRemainingKey, remaining)
 
-		res := run(t, rpcResult, recorder)
+			res := run(t, rpcResult, recorder)
 
-		require.NoError(t, res.Error())
-		assert.Zero(t, recorder.setCalls)
-	})
+			require.Same(t, rpcResult, res)
+			assert.Zero(t, recorder.setCalls)
+			assert.Equal(t, uint64(10), recorder.value)
+		})
+	}
 
 	t.Run("string remaining writes metrics", func(t *testing.T) {
 		recorder := &recordingMetrics{}

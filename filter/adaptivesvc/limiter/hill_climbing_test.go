@@ -18,6 +18,7 @@
 package limiter
 
 import (
+	"math"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -136,4 +137,20 @@ func TestHillClimbing_Acquire_ConcurrentCapacity(t *testing.T) {
 
 	assert.Zero(t, violations.Load())
 	assert.Equal(t, uint64(0), limiter.Inflight())
+}
+
+// TestHillClimbing_SubMillisecondCalls checks that calls faster than a millisecond
+// do not extend the limitation more than once in a round.
+func TestHillClimbing_SubMillisecondCalls(t *testing.T) {
+	l := NewHillClimbing().(*HillClimbing)
+	for range 300 {
+		updater, err := l.Acquire()
+		require.NoError(t, err)
+		updater.(*HillClimbingUpdater).startTime = time.Now().Add(-100 * time.Microsecond)
+		require.NoError(t, updater.DoUpdate())
+	}
+
+	// one step from the first call, and one more if the loop crosses a round
+	step := uint64(math.Ceil(1.5 * math.Log(float64(initialLimitation))))
+	assert.LessOrEqual(t, l.limitation.Load(), initialLimitation+2*step)
 }

@@ -101,6 +101,38 @@ func TestAdaptiveServiceProviderFilter_Invoke(t *testing.T) {
 		assert.NotNil(t, updater)
 	})
 
+	t.Run("AdaptiveEnabled_PanicReleasesSlot", func(t *testing.T) {
+		const panicMethod = "PanicMethod"
+		newInvocation := func() *invocation.RPCInvocation {
+			return invocation.NewRPCInvocation(panicMethod, nil, map[string]any{
+				constant.AdaptiveServiceEnabledKey: constant.AdaptiveServiceIsEnabled,
+			})
+		}
+		invoker := mock.NewMockInvoker(ctrl)
+		invoker.EXPECT().GetURL().Return(u).AnyTimes()
+		invoker.EXPECT().Invoke(gomock.Any(), gomock.Any()).DoAndReturn(
+			func(context.Context, base.Invocation) result.Result { panic("handler failed") })
+
+		// the panic still reaches the caller
+		assert.PanicsWithValue(t, "handler failed", func() {
+			filter.Invoke(context.Background(), invoker, newInvocation())
+		})
+
+		l, err := limiterMapperSingleton.getMethodLimiter(u, panicMethod)
+		require.NoError(t, err)
+		assert.Zero(t, l.Inflight())
+
+		// a call that returns is released once, by OnResponse
+		res := &result.RPCResult{Rest: "ok"}
+		res.AddAttachment(constant.AdaptiveServiceEnabledKey, constant.AdaptiveServiceIsEnabled)
+		invoker.EXPECT().Invoke(gomock.Any(), gomock.Any()).Return(res)
+		invoc := newInvocation()
+		got := filter.Invoke(context.Background(), invoker, invoc)
+		assert.Equal(t, uint64(1), l.Inflight())
+		filter.OnResponse(context.Background(), got, invoker, invoc)
+		assert.Zero(t, l.Inflight())
+	})
+
 	t.Run("AdaptiveEnabled_LimiterReached", func(t *testing.T) {
 		oldMapper := limiterMapperSingleton
 		limiterMapperSingleton = newLimiterMapper()
